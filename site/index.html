@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Pre-send review for marketing operations. Check email drafts locally before campaign launch.">
+<title>SendCheck Web | Campaign preflight</title><link rel="stylesheet" href="style.css"></head>
+<body><a class="skip" href="#draft">Skip to the draft</a>
+<header class="top"><a class="brand" href="./"><span aria-hidden="true">SC</span> SendCheck Web</a><a href="#agent-demo" aria-controls="agent-demo">Ask the demo agent</a></header>
+<main><section class="intro"><div class="eyebrow">CAMPAIGN OPERATIONS / QA</div><h1>Check the draft<br>before you send.</h1><p>Review email copy, personalization and tracking links in one pass. Get specific fixes before the campaign goes live.</p><span class="privacy">Local review · No email is sent</span></section>
+<section class="campaign" aria-label="Demo campaign context">
+<div class="campaign-top"><div><p class="eyebrow">FICTIONAL CAMPAIGN</p><h2>Ops Visibility webinar follow-up</h2></div><span id="revision">Draft v1 · blocked sample</span></div>
+<dl><div><dt>Campaign ID</dt><dd>HL-2027-014</dd></div><div><dt>Audience</dt><dd>1,842 webinar registrants</dd></div><div><dt>Planned send</dt><dd>Tuesday · 10 a.m. local</dd></div></dl>
+<p class="note">Harborline Systems is fictional. Audience size, copy, and URLs are synthetic. No live account or campaign is connected.</p></section>
+<div class="grid">
+<section class="panel" id="draft"><div class="section-head"><div><h2>Campaign draft</h2><p>Enter a test draft, or load a sample.</p></div></div>
+<div class="samples"><button type="button" data-sample="review">Fallback unchecked</button><button type="button" data-sample="clean">Repaired draft</button><button type="button" data-sample="blocked">Draft with issues</button></div>
+<form id="check-form">
+<label for="subject">Subject</label><input id="subject" name="subject" maxlength="300" required>
+<label for="body">Email body</label><textarea id="body" name="body" rows="5" maxlength="12000" required></textarea>
+<label for="urls">Tracking URLs <small>One per line</small></label><textarea id="urls" name="urls" rows="3" maxlength="6000" spellcheck="false"></textarea>
+<label class="check"><input id="fallback" name="fallback" type="checkbox"> First-name fallback is configured</label>
+<button class="primary" type="submit" id="run" disabled>Run preflight</button>
+</form></section>
+<section class="panel output" aria-labelledby="out-title"><div class="section-head"><div><h2 id="out-title">Review findings</h2><p>Evidence and fixes, not send approval.</p></div></div>
+<div id="result" aria-live="polite"><div class="empty">Run the preflight to see the findings and what to fix.</div></div>
+<div id="result-metadata" hidden><small id="change-summary"></small></div><details id="trace" hidden><summary>Execution trace</summary><ol id="trace-steps"></ol></details>
+</section></div>
+<section class="panel" id="agent-demo" aria-labelledby="agent-heading">
+<h2 id="agent-heading">Ask the demo agent</h2>
+<p>The no-key preview shows the blocked sample. With a model key, ask about any of the three fictional drafts. The agent can run the same deterministic checks and explain its findings. No draft from the main form is sent.</p>
+<details id="provider-settings"><summary>Model settings</summary>
+<p>An optional OpenAI key enables the live route. Only this demo request and tool outputs go to api.openai.com; provider charges may apply. The browser retains the key until you clear it or leave this page.</p>
+<label for="provider-model">Model ID</label><input id="provider-model" value="gpt-4o-mini">
+<label for="provider-key">OpenAI API key</label><input id="provider-key" data-agent-check="key" type="password" autocomplete="off">
+<button type="button" id="save-key" data-agent-check="key-save">Use key for this tab</button>
+<button type="button" id="clear-key">Clear key</button>
+<p id="key-state" role="status">No key set. The no-key preview uses the blocked sample.</p></details>
+<form id="agent-form"><label for="query">Ask about a sample draft</label>
+<input id="query" data-agent-check="input" maxlength="600" value="Check the blocked demo draft and explain what to fix.">
+<button class="primary" id="launch" data-agent-check="send" disabled>Run agent</button></form>
+<pre id="agent-output" aria-live="polite">Loading the agent graph…</pre>
+</section><div class="footnote"><strong>What this doesn’t check:</strong> landing-page content, inbox placement, legal compliance or deploy readiness. Links are parsed, not visited.</div>
+</main><footer><span>SendCheck Web · Browser demo</span><nav aria-label="Developer files"><a href="agent-manifest.json">Manifest</a><a href="sendcheck.network.json">Network JSON</a><a href="runtime/engine.js">Runtime</a></nav></footer>
+<script type="module" src="app.mjs"></script><script type="module" src="lab.mjs"></script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6ec59b5bad6ad17',t:'MTc5ODA4MTE3MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6ec59b5bad6ad17',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body></html>

@@ -1,0 +1,48 @@
+{
+  "brand": "SendCheck Web",
+  "networks": [
+    {
+      "name": "sendcheck",
+      "front_man": "release_review",
+      "hocon": "./sendcheck.network.json",
+      "description": "Pre-send email review: content and tracking findings with an evidence trail.",
+      "tags": [
+        "marketing-ops",
+        "campaign-qa"
+      ],
+      "sample_queries": [
+        "Review a draft for missing UTM tags and a first-name fallback."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://mock",
+    "mock": true,
+    "byok_router": "https://api.openai.com/v1",
+    "mock_router": "browser://mock"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No outbound peer calls. Public artifacts can be read cross-origin."
+  },
+  "deployment": {
+    "mode": "static",
+    "browser_mock": true,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./checks.mjs",
+    "agentTools": [
+      "review_campaign_draft"
+    ]
+  },
+  "coded_tools": {
+    "bundle": "./review-tools.mjs",
+    "integrity": "sha384-XpD7OcVZ8iZJQyJpGdpJ1qUsDH4cXAW6AnD1KWHeNf19bILIUFn43wKlZ7TwqlSI"
+  }
+}
