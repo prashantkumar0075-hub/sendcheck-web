@@ -33,7 +33,12 @@ while (queue.length) {
     if (optional.has(rel)) { seen.set(rel, null); continue; }
     throw new Error(`${rel}: HTTP ${res.status}`);
   }
-  const buf = Buffer.from(await res.arrayBuffer());
+  let buf = Buffer.from(await res.arrayBuffer());
+  // The host's CDN adds a bot-check script with a new id on every response. It is not
+  // part of the site, so it is left out of the copy and of the comparison.
+  if (rel.endsWith(".html")) {
+    buf = Buffer.from(buf.toString("utf8").replace(/<script>\(function\(\)\{function c\(\)\{[\s\S]*?__CF\$cv\$params[\s\S]*?<\/script>/g, ""));
+  }
   seen.set(rel, buf);
   const file = path.join(outDir, rel);
   await mkdir(path.dirname(file), { recursive: true });
