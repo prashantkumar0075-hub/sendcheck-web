@@ -17,7 +17,9 @@ function resolve(from, ref) {
   if (/^(?:[a-z]+:|\/\/|#|data:)/i.test(ref)) return null;
   const u = new URL(ref, new URL(from, base));
   if (u.origin !== base.origin) return null;
-  let p = decodeURIComponent(u.pathname).replace(/^\//, "");
+  let p;
+  try { p = decodeURIComponent(u.pathname).replace(/^\//, ""); } catch { return null; }
+  if (/[\s${}<>`|*]/.test(p)) return null;
   if (p === "" || p.endsWith("/")) p += "index.html";
   return p;
 }
@@ -27,6 +29,7 @@ while (queue.length) {
   if (seen.has(rel)) continue;
   const res = await fetch(new URL(rel, base), { cache: "no-store" });
   if (!res.ok) {
+    if (optional.has(rel) || res.status === 404) { console.warn(`skip ${rel}: HTTP ${res.status}`); seen.set(rel, null); continue; }
     if (optional.has(rel)) { seen.set(rel, null); continue; }
     throw new Error(`${rel}: HTTP ${res.status}`);
   }
