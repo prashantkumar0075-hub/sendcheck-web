@@ -1,0 +1,41 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+env:
+  SITE: https://sendcheck-web-preflight.rightwave.chatgpt.site/
+  # The challenge's own conformance check, pinned so results are repeatable.
+  AGENTIC_WEB_COMMIT: 287d599e180256b79786e30e5a435ef6de88050e
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test test/*.test.mjs
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get the challenge's conformance check
+        run: |
+          git init -q aw && cd aw
+          git remote add origin https://github.com/cognizant-ai-labs/agentic-web
+          git fetch -q --depth 1 origin "$AGENTIC_WEB_COMMIT" && git checkout -q FETCH_HEAD
+      - name: Check this repository's copy of the site
+        run: |
+          node aw/skills/agentify-website/scripts/serve_site.mjs site --port 8091 &
+          sleep 2
+          node aw/conformance/check_site.mjs http://127.0.0.1:8091/ --local-site --scripted-only
+      - name: Check the published site
+        run: node aw/conformance/check_site.mjs "$SITE" --scripted-only
+      - name: Check the published site still matches this repository
+        run: |
+          node tools/snapshot.mjs "$SITE" /tmp/live > /dev/null
+          diff site/SHA256SUMS /tmp/live/SHA256SUMS

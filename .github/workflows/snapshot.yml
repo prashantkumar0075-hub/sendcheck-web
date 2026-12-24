@@ -1,8 +1,6 @@
 name: snapshot
 on:
   workflow_dispatch:
-  push:
-    paths: [tools/snapshot.mjs, .github/workflows/snapshot.yml]
 permissions:
   contents: write
 jobs:
