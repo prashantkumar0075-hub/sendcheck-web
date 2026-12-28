@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harborline Send Desk: no email goes out unchecked</title>
+<meta name="description" content="A demo campaign calendar whose agent asks Dear FirstName to check each email before the send is locked.">
+<link rel="icon" href="../favicon.svg"><link rel="stylesheet" href="../style.css"><script type="module" src="site.js"></script></head>
+<body><a class="skip" href="#week">Skip to this week's sends</a>
+<header class="top"><a class="brand" href="./">Harborline Send Desk</a><nav aria-label="Main"><a href="#assistant">Ask the planner</a><a href="../">Dear FirstName</a></nav></header>
+<main>
+<section class="intro" style="grid-template-columns:1fr"><h1 class="small" id="headline" aria-live="polite">Three sends this week. None is checked yet.</h1>
+<p>This is a separate demo site with its own agent. It knows dates and lists, not email mistakes, so it asks Dear FirstName. A send that comes back on hold can't be locked.</p></section>
+<section aria-labelledby="week"><div class="head"><h2 id="week">Week of 11 January 2027</h2><button type="button" id="ask-all">Ask about all three</button></div>
+<div class="board" id="board"></div>
+<p class="note">Harborline Systems is made up and nothing is ever sent.</p></section>
+<section class="agent" id="assistant" aria-labelledby="assistant-heading"><div class="head"><h2 id="assistant-heading">Ask the planner</h2></div>
+<p>With your own AI key, the planner can read this week, ask Dear FirstName about a send, and lock the ones that pass.</p>
+<p id="assistant-status" role="status">Connecting the assistant…</p>
+<div id="agent-app"><div data-ns-slot="header"></div><div class="assistant-panels"><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div></div><div data-ns-slot="settings"></div></div></section>
+</main>
+<footer><span>Built to show two agentic sites working together.</span><nav aria-label="Developer files"><a href="agent-manifest.json">Manifest</a><a href="send_desk.network.json">Network</a><a href="https://github.com/prashantkumar0075-hub/sendcheck-web/tree/main/site/desk">Source</a></nav></footer>
+</body></html>

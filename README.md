@@ -1,80 +1,86 @@
-# SendCheck Web
+# Dear FirstName
 
-**A pre-send check for marketing email, built as an Open Agentic Web site.**
-Live site: https://sendcheck-web-preflight.rightwave.chatgpt.site/
+**See what a contact with no first name will read, before you hit send.**
 
-Most broken campaigns go out with the same few mistakes: a missing unsubscribe link, a
-`{{first_name}}` with no fallback, a landing page on plain http, a link that lost its
-`utm_campaign`. SendCheck catches those before the send, and says whether the draft should
-be **held**, **reviewed** or is **clear**, with the reason and the fix for each finding.
+Live site: https://prashantkumar0075-hub.github.io/sendcheck-web/
+Partner demo: https://prashantkumar0075-hub.github.io/sendcheck-web/desk/
 
-It never sends email, opens a link or changes a campaign. It reads the draft and reports.
+A merge tag with no default prints nothing when the field is empty, so the reader gets "Dear ,". The test send looks fine, because the tester has a first name on file. Dear FirstName shows both versions of an email side by side, holds the ones that would go out broken, and fixes the parts that need no judgement. It runs in the browser: the draft is not uploaded and nothing is ever sent.
 
-## How it works
+![Two readers, one email](docs/readers.png)
 
-The site publishes an agent network that any agent on the web can read and run:
+## Two agentic sites
 
 ```mermaid
 flowchart LR
-    V[Visitor or another site's agent] --> R[release_review<br/>front agent]
-    R --> C[content_review<br/>subject, fallback, footer]
-    R --> T[tracking_review<br/>HTTPS and UTM keys]
-    R --> A[review_campaign_draft<br/>site action, read-only]
-    R --> S[review_sample_draft<br/>coded tool, SHA-384 pinned]
-    C --> R
-    T --> R
-    R --> D{HOLD / REVIEW / CHECKS PASSED}
+    subgraph desk [Harborline Send Desk]
+      P[send_planner]
+    end
+    subgraph dfn [Dear FirstName]
+      R[release_desk] --> C[copy_reviewer]
+      R --> L[link_reviewer]
+      R --> A[read_open_draft<br/>apply_safe_fixes]
+      R --> K[check_email_draft]
+    end
+    P -- "asks first, then hands over one draft" --> K
 ```
 
-| File | What it is |
+1. **Dear FirstName** publishes `dear_firstname`: a front agent, two reviewers and three site actions. The agent works on the draft that is open on the page and can apply the safe fixes there, with Undo.
+2. **Harborline Send Desk** is a separate demo site: a campaign calendar with its own agent. It knows dates and lists, not email mistakes, so it loads the Dear FirstName network and asks. A send that comes back on hold can't be locked.
+
+Any other site can do the same. Add this address to your network's `tools`, and its origin to `allowed_peers`:
+
+```
+https://prashantkumar0075-hub.github.io/sendcheck-web/dear_firstname
+```
+
+Your agent gets one read-only action, `check_email_draft`, through the action bridge. It sees only the draft you pass in.
+
+Both sites work without an AI key: the page checks, the calendar's cross-site check and a labelled replay of the agent's steps call the same published actions. A key adds the chat.
+
+## What it checks
+
+| Finding | Result |
 | --- | --- |
-| `site/agent-manifest.json` | The site's public manifest: the network, the router, a closed peer policy and the pinned coded-tool bundle |
-| `site/sendcheck.network.json` | Three agents. Each treats the draft as data and none can approve a send |
-| `site/checks.mjs` | The deterministic rules, registered as the read-only `review_campaign_draft` action |
-| `site/review-tools.mjs` | The coded tool the agents call on the shipped samples (integrity `sha384-…` in the manifest) |
-| `site/campaign-fixtures.mjs` | A realistic, fictional campaign (Harborline Systems, HL-2027-014, 1,842 recipients) |
-| `site/index.html`, `app.mjs`, `lab.mjs` | The page: paste a draft, see findings, ask the demo agent |
-| `site/runtime/` | The Open Agentic Web browser runtime, unchanged (Apache-2.0) |
+| A name tag with no default, such as `{{lead.First Name}}` | Look, with the platform's own default syntax as a fix |
+| A tag from another platform, such as `*\|FNAME\|*` in a Marketing Cloud email | Hold |
+| A tag that is not closed, "Dear FirstName", lorem ipsum, "TBC" | Hold |
+| No unsubscribe tag or link | Hold, with a fix |
+| A dead, relative, staging or http link, or a login in a link | Hold, http has a fix |
+| Missing, repeated or mixed `utm_` values | Look, with a fix when the other links agree |
+| Image without alt text, long or empty subject | Look, or Hold when empty |
 
-### The rules
+Tags are read in six dialects: Marketo, Salesforce Marketing Cloud (including AMPscript defaults), HubSpot, Mailchimp, Account Engagement (Pardot), and Liquid or Handlebars.
 
-| Finding | Severity |
+It does not open links, test inbox placement or judge legal compliance, and it never says an email is approved. A person decides to send.
+
+## Files
+
+| Path | What it is |
 | --- | --- |
-| No subject, no body, no recognised unsubscribe placeholder (`{{unsubscribe_url}}` or Marketing Cloud's `%%unsub_center_url%%`) | Block |
-| A link that is not a full HTTPS URL, or carries a username or password | Block |
-| More than 20 links in one draft | Block |
-| A first-name token (`{{first_name}}`, `%%FirstName%%`) with no confirmed fallback | Review |
-| A link missing `utm_source`, `utm_medium` or `utm_campaign`, or repeating one | Review |
-| A subject over 60 characters, or no links at all | Review |
+| `site/lib/rules.mjs` | Every rule. The page, the agent and other sites all run this one file |
+| `site/lib/app.mjs`, `site/site.js` | The page, and the assistant mount |
+| `site/dear_firstname.hocon` | The network's source. `tools/build.mjs` writes the `.network.json` |
+| `site/bridge/bridge-actions.js` | What other sites may call |
+| `site/desk/` | The partner site, with its own manifest and network |
+| `site/runtime/`, `site/desk/runtime/` | The Open Agentic Web browser runtime, unchanged (Apache-2.0) |
 
-Any block finding holds the send. Review findings alone mean a person should look first.
+## Run the checks
 
-## Checks that run on every change
-
-`.github/workflows/ci.yml` runs three things, and again every day:
-
-1. **Unit tests** (`test/checks.test.mjs`): the three shipped samples give HOLD, REVIEW and
-   CHECKS PASSED; edge cases for credentials in links, repeated UTM keys, oversized
-   drafts and the 20-link limit; the coded-tool bundle matches its SHA-384 integrity
-   hash; every file matches `site/SHA256SUMS`.
-2. **The challenge's own conformance check** (`conformance/check_site.mjs` from
-   cognizant-ai-labs/agentic-web, pinned to one commit), run on this repository's copy of
-   the site and on the published site, files and page.
-3. **Drift check**: the published site is fetched again and must match `site/SHA256SUMS`,
-   so the code here is exactly the code that is live.
-
-Run them yourself with Node.js 22 and Chrome:
+Node.js 22 and Chrome:
 
 ```sh
 node --test test/*.test.mjs
-
 git clone https://github.com/cognizant-ai-labs/agentic-web aw
-node aw/skills/agentify-website/scripts/serve_site.mjs site --port 8091 &
+node tools/build.mjs aw http://127.0.0.1:8091/
+python3 -m http.server 8091 -d site &
 node aw/conformance/check_site.mjs http://127.0.0.1:8091/ --local-site --scripted-only
 ```
 
-`tools/snapshot.mjs` copies the published site into `site/` and writes `SHA256SUMS`.
+CI runs the tests and the challenge's conformance check on both sites.
 
-## Licence
+## Notes
 
-Apache License 2.0. See `LICENSE` and `NOTICE`.
+This project started as SendCheck Web, which is why the repository has that name. It was built with AI assistance. All companies, people and campaigns in the examples are made up.
+
+Apache License 2.0. See `LICENSE` and `NOTICE`. The fonts are under the SIL Open Font License, in `site/fonts/`.

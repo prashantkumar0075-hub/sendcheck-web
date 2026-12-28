@@ -5,10 +5,11 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * *"
+permissions:
+  contents: read
 env:
-  SITE: https://sendcheck-web-preflight.rightwave.chatgpt.site/
-  # The challenge's own conformance check, pinned so results are repeatable.
-  AGENTIC_WEB_COMMIT: 287d599e180256b79786e30e5a435ef6de88050e
+  SITE: https://prashantkumar0075-hub.github.io/sendcheck-web/
+  AGENTIC_WEB_COMMIT: a5efcf59148eebb7f37a97874532f9f6d03637df
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -19,6 +20,7 @@ jobs:
       - run: node --test test/*.test.mjs
   conformance:
     runs-on: ubuntu-latest
+    needs: tests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,14 +30,13 @@ jobs:
           git init -q aw && cd aw
           git remote add origin https://github.com/cognizant-ai-labs/agentic-web
           git fetch -q --depth 1 origin "$AGENTIC_WEB_COMMIT" && git checkout -q FETCH_HEAD
-      - name: Check this repository's copy of the site
+      - name: Check the published sites
         run: |
-          node aw/skills/agentify-website/scripts/serve_site.mjs site --port 8091 &
-          sleep 2
-          node aw/conformance/check_site.mjs http://127.0.0.1:8091/ --local-site --scripted-only
-      - name: Check the published site
-        run: node aw/conformance/check_site.mjs "$SITE" --scripted-only
-      - name: Check the published site still matches this repository
+          node aw/conformance/check_site.mjs "$SITE" --scripted-only
+          node aw/conformance/check_site.mjs "${SITE}desk/" --scripted-only
+      - name: The published files match this repository
         run: |
-          node tools/snapshot.mjs "$SITE" /tmp/live > /dev/null
-          diff site/SHA256SUMS /tmp/live/SHA256SUMS
+          while read -r sum file; do
+            got=$(curl -fsS "$SITE$file" | sha256sum | cut -d' ' -f1)
+            [ "$got" = "$sum" ] || { echo "differs: $file"; exit 1; }
+          done < site/SHA256SUMS

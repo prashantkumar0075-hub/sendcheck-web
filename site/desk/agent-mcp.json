@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "send_desk",
+  "front_man": "send_planner",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

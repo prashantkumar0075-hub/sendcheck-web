@@ -1,0 +1,80 @@
+{
+  "brand": "Harborline Send Desk",
+  "networks": [
+    {
+      "name": "send_desk",
+      "front_man": "send_planner",
+      "hocon": "./send_desk.network.json",
+      "description": "Plans this week's email sends and asks Dear FirstName to check each one before it is locked.",
+      "tags": [
+        "marketing-ops",
+        "calendar"
+      ],
+      "sample_queries": [
+        "Which of this week's sends are safe to lock?",
+        "Ask Dear FirstName about the price change notice.",
+        "Lock everything that passed.",
+        "Move Thursday's send to Friday."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.openai.com/v1",
+    "mock": false,
+    "byok_router": "https://api.openai.com/v1"
+  },
+  "allowed_peers": [
+    "https://prashantkumar0075-hub.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only Dear FirstName, after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "send_desk",
+    "front_man": "send_planner",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#17324d"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "send_desk",
+        "front_man": "send_planner",
+        "aliases": [
+          "send_desk",
+          "send_planner"
+        ],
+        "url": "send_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "list_sends",
+      "check_send",
+      "lock_send"
+    ]
+  }
+}

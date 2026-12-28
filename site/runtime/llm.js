@@ -1,7 +1,9 @@
 // llm.js — the LlmClient intrinsic: an OpenAI-compatible chat-completions client.
+// Changed by agentic-web. See README.md in this folder for what changed.
 
 import { assertModelForRouter, normalizeModelName } from "./model.js";
 import { ProviderError } from "./provider-error.js";
+import { ProviderHttpError } from "./provider-http-error.js";
 
 function hostOf(url) {
   try { return new URL(url).host; } catch { return url || "?"; }
@@ -51,11 +53,14 @@ export function browserMockCompletion(messages = [], tools = []) {
 // Authorization.
 
 export class LlmClient {
-  constructor({ baseUrl, apiKey, trace, mock }) {
+  constructor({ baseUrl, apiKey, trace, mock, publisherFunded }) {
     this.baseUrl = (baseUrl || "").replace(/\/$/, "");
-    this.apiKey = apiKey || "";
     this.trace = trace;
     this.mock = !!mock;
+    // A publisher-funded router is paid for by the site. It needs no key and
+    // never receives the visitor's.
+    this.publisherFunded = !!publisherFunded;
+    this.apiKey = this.publisherFunded ? "" : apiKey || "";
   }
 
   // messages: [{role, content, tool_calls?, tool_call_id?, name?}]
@@ -67,7 +72,7 @@ export class LlmClient {
     // placeholder "demo" to a live provider (which returns a confusing 401). This
     // happens e.g. when a shared/reloaded URL keeps the proxy router but no saved
     // BYOK profile/key is available in this browser.
-    if (!this.mock && (!this.apiKey || this.apiKey === "demo")) {
+    if (!this.mock && !this.publisherFunded && (!this.apiKey || this.apiKey === "demo")) {
       throw new Error(`An AI provider key is required for ${hostOf(this.baseUrl) || "the configured provider"}. Open ⚙ AI model settings, paste your key, then select Save and start. Your key stays in this browser and is sent only to the configured provider.`);
     }
     assertModelForRouter(model, this.mock, hostOf(this.baseUrl));
@@ -78,7 +83,7 @@ export class LlmClient {
       mock: this.mock,
       routerHost: hostOf(this.baseUrl),
       endpoint: `${this.baseUrl}/chat/completions`,
-      keySource: this.apiKey ? "local BYOK (not shown)" : "none",
+      keySource: this.publisherFunded ? "none: paid for by this site" : this.apiKey ? "local BYOK (not shown)" : "none",
       toolNames: (tools || []).map((t) => t.function.name),
     });
 
@@ -127,7 +132,21 @@ export class LlmClient {
       });
       if (!resp.ok) {
         const txt = await resp.text().catch(() => "");
-        throw new Error(`LLM HTTP ${resp.status}: ${txt.slice(0, 300)}`);
+        // A publisher-funded router's plain-text refusal (its free allowance is used
+        // up, say) is written for the visitor, so show it as it is. The trace keeps the
+        // status, and an empty body falls back to the usual message.
+        if (this.publisherFunded && txt.trim() && (resp.headers.get("Content-Type") || "").startsWith("text/plain")) {
+          this.trace?.update(span, { httpStatus: resp.status });
+          throw new Error(txt.slice(0, 300));
+        }
+        // The visitor gets a short message that says what to do. The trace keeps the
+        // provider's reply, without the visitor's key if the provider repeats it.
+        const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
+        this.trace?.update(span, {
+          httpStatus: resp.status,
+          responseText: httpError.body,
+        });
+        throw httpError;
       }
 
       const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
@@ -146,10 +165,12 @@ export class LlmClient {
       return result;
     } catch (err) {
       const friendlyError = ProviderError.friendly(err, this.baseUrl);
-      if (err?.name === "AbortError" && signal?.aborted) {
+      // Trace a stopped call by why its signal stopped it, whatever error the client gave:
+      // steering stops it with an AbortError, the message's deadline with a TimeoutError.
+      if (signal?.aborted && signal.reason?.name === "AbortError") {
         this.trace?.end(span, { status: "steered", interrupted: true });
       } else {
-        this.trace?.fail(span, friendlyError);
+        this.trace?.fail(span, signal?.aborted ? signal.reason : friendlyError);
       }
       throw friendlyError;
     }
@@ -225,6 +246,9 @@ export class LlmClient {
     } finally {
       signal?.removeEventListener("abort", cancel);
     }
+
+    // A call with no arguments can arrive as ""; send it back as valid JSON.
+    for (const t of toolCalls) if (t && !t.function.arguments.trim()) t.function.arguments = "{}";
 
     return { content, toolCalls: toolCalls.filter(Boolean), finishReason, usage, model };
   }

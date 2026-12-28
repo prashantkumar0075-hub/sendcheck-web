@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "send_desk",
+      "front_man": "send_planner",
+      "aliases": [
+        "send_desk",
+        "send_planner"
+      ],
+      "url": "send_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

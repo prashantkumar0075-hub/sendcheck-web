@@ -1,48 +1,78 @@
 {
-  "brand": "SendCheck Web",
+  "brand": "Dear FirstName",
   "networks": [
     {
-      "name": "sendcheck",
-      "front_man": "release_review",
-      "hocon": "./sendcheck.network.json",
-      "description": "Pre-send email review: content and tracking findings with an evidence trail.",
+      "name": "dear_firstname",
+      "front_man": "release_desk",
+      "hocon": "./dear_firstname.network.json",
+      "description": "Checks a marketing email before it is sent: merge tags, blank names, links, tracking and unsubscribe. Can fix the safe ones on the page.",
       "tags": [
         "marketing-ops",
-        "campaign-qa"
+        "email-qa"
       ],
       "sample_queries": [
-        "Review a draft for missing UTM tags and a first-name fallback."
+        "Can this go out? What is stopping it?",
+        "What would a contact with no first name see?",
+        "Fix what is safe to fix, then tell me what is left.",
+        "Send it to the list for me."
       ]
     }
   ],
   "llm_router": {
-    "base_url": "browser://mock",
-    "mock": true,
-    "byok_router": "https://api.openai.com/v1",
-    "mock_router": "browser://mock"
+    "base_url": "https://api.openai.com/v1",
+    "mock": false,
+    "byok_router": "https://api.openai.com/v1"
   },
   "allowed_peers": [],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "No outbound peer calls. Public artifacts can be read cross-origin."
+    "note": "Local agents and page actions only. Other sites may call this network."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "dear_firstname",
+    "front_man": "release_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#17324d"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "dear_firstname",
+        "front_man": "release_desk",
+        "aliases": [
+          "dear_firstname",
+          "release_desk"
+        ],
+        "url": "dear_firstname"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
   },
   "deployment": {
     "mode": "static",
-    "browser_mock": true,
+    "self_contained_runtime": true,
+    "browser_mock": false,
     "direct_byok": true,
     "direct_mcp_requires_cors": true,
     "public_mcp_facade": false
   },
   "actions": {
     "version": 1,
-    "module": "./checks.mjs",
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
     "agentTools": [
-      "review_campaign_draft"
+      "read_open_draft",
+      "apply_safe_fixes",
+      "check_email_draft"
     ]
-  },
-  "coded_tools": {
-    "bundle": "./review-tools.mjs",
-    "integrity": "sha384-XpD7OcVZ8iZJQyJpGdpJ1qUsDH4cXAW6AnD1KWHeNf19bILIUFn43wKlZ7TwqlSI"
   }
 }
