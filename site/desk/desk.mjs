@@ -32,9 +32,10 @@ export class Desk {
   static async check(id) {
     const s = Desk.find(id);
     if (!s) return { ok: false, reason: "There is no send with that id." };
+    if (s.busy) return { ok: false, reason: "A check is already running." };
     if (!Desk.engine) return { ok: false, reason: "The agent files did not load. Reload the page." };
     if (!Desk.allowed && !(await Desk.consent(s))) return { ok: false, reason: "The visitor chose not to contact Dear FirstName." };
-    s.busy = true; s.error = ""; Desk.show();
+    s.busy = true; s.error = ""; s.answer = null; s.locked = false; Desk.show();
     try {
       const e = Desk.engine;
       const session = await e.resolveRemote(PARTNER.network, [], null, e.top.manifest, e.top.base);
@@ -42,7 +43,9 @@ export class Desk {
       if (!action) throw new Error("Dear FirstName does not share its check with this site.");
       const [receipt] = await e.actions.execute(e.actions.prepare({ kind: "action", action: action.ref, arguments: s.draft }), async () => true, crypto.randomUUID());
       if (receipt.status !== "succeeded") throw new Error(receipt.error || "No answer came back.");
-      s.answer = receipt.result;
+      const answer = receipt.result;
+      if (!answer || !["HOLD", "REVIEW", "CHECKS PASSED"].includes(answer.decision) || !Array.isArray(answer.issues) || (answer.decision === "CHECKS PASSED" && answer.issues.length)) throw new Error("Dear FirstName returned an invalid verdict.");
+      s.answer = answer;
       return { ok: true, id, decision: s.answer.decision, blankContact: s.answer.blankContact, findings: s.answer.issues.map(({ severity, reason, fix }) => ({ severity, reason, fix })) };
     } catch (error) { s.error = error.message; return { ok: false, reason: error.message }; }
     finally { s.busy = false; Desk.show(); }
@@ -51,8 +54,9 @@ export class Desk {
   static lock(id) {
     const s = Desk.find(id);
     if (!s) return { ok: false, reason: "There is no send with that id." };
-    if (!s.answer) return { ok: false, reason: "Ask Dear FirstName first." };
-    if (s.answer.decision === "HOLD") return { ok: false, reason: "This send is on hold. Fix the email first." };
+    if (s.locked) { s.locked = false; Desk.show(); return { ok: true, id, locked: false }; }
+    if (s.busy || s.error || !s.answer) return { ok: false, reason: "A successful current check is required." };
+    if (s.answer.decision !== "CHECKS PASSED" || s.answer.issues.length) return { ok: false, reason: "Resolve every finding and recheck before locking." };
     s.locked = !s.locked; Desk.show();
     return { ok: true, id, locked: s.locked };
   }
@@ -94,7 +98,7 @@ export class Desk {
       act.append(ask);
       if (s.answer) {
         if (s.answer.issues.length) { const fix = el("a", "Fix it there", "button"); fix.href = `${PARTNER.page}#draft=${encodeURIComponent(JSON.stringify(s.draft))}`; act.append(fix); }
-        const lock = el("button", s.locked ? "Locked. Unlock" : "Lock the send"); lock.type = "button"; lock.disabled = s.answer.decision === "HOLD"; lock.addEventListener("click", () => Desk.lock(s.id)); act.append(lock);
+        const lock = el("button", s.locked ? "Locked. Unlock" : "Lock the send"); lock.type = "button"; lock.disabled = !s.locked && (s.busy || !!s.error || s.answer.decision !== "CHECKS PASSED" || !!s.answer.issues.length); lock.addEventListener("click", () => Desk.lock(s.id)); act.append(lock);
       }
       row.append(when, what, answer, act);
       return row;
