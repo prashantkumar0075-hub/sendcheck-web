@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 1. **Dear FirstName** publishes `dear_firstname`: a front agent, two reviewers and three site actions. The agent works on the draft that is open on the page and can apply the safe fixes there, with Undo.
-2. **Harborline Send Desk** is a separate demo site: a campaign calendar with its own agent. It knows dates and lists, not email mistakes, so it loads the Dear FirstName network and asks. A send that comes back on hold can't be locked.
+2. **Harborline Send Desk** is a separate demo site: a campaign calendar with its own agent. It knows dates and lists, not email mistakes, so it loads the Dear FirstName network and asks. Only sends with a current CHECKS PASSED verdict and no findings can be locked; a new check clears any earlier lock.
 
 Any other site can do the same. Add this address to your network's `tools`, and its origin to `allowed_peers`:
 
