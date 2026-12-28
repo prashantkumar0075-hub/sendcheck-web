@@ -20,3 +20,29 @@ jobs:
         with: { path: site, include-hidden-files: true }
       - id: d
         uses: actions/deploy-pages@v4
+      - name: Wait for the exact deployed revision
+        run: |
+          url="https://prashantkumar0075-hub.github.io/sendcheck-web"
+          for attempt in $(seq 1 15); do
+            if curl -fsS --max-time 10 "$url/SHA256SUMS" -o /tmp/published-sums && cmp -s site/SHA256SUMS /tmp/published-sums; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "The expected revision did not propagate within the verification window." >&2
+          exit 1
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Verify deployed conformance and byte parity
+        run: |
+          git init -q aw
+          git -C aw remote add origin https://github.com/cognizant-ai-labs/agentic-web
+          git -C aw fetch -q --depth 1 origin a5efcf59148eebb7f37a97874532f9f6d03637df
+          git -C aw checkout -q FETCH_HEAD
+          SITE="https://prashantkumar0075-hub.github.io/sendcheck-web/"
+          node aw/conformance/check_site.mjs "$SITE" --scripted-only
+          node aw/conformance/check_site.mjs "${SITE}desk/" --scripted-only
+          while read -r sum file; do
+            got=$(curl -fsS "$SITE$file" | sha256sum | cut -d' ' -f1)
+            [ "$got" = "$sum" ] || { echo "differs: $file"; exit 1; }
+          done < site/SHA256SUMS

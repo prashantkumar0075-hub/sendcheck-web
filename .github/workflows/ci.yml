@@ -18,7 +18,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test test/*.test.mjs
+  # On code pushes and PRs only the candidate tests run. Pages verifies the exact
+  # deployed revision after its deployment has finished. Scheduled/manual runs
+  # still check the public URLs and byte parity independently.
   conformance:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: tests
     steps:
