@@ -1,0 +1,47 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+permissions:
+  contents: read
+env:
+  SITE: https://prashantkumar0075-hub.github.io/sendcheck-web/
+  AGENTIC_WEB_COMMIT: a5efcf59148eebb7f37a97874532f9f6d03637df
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test test/*.test.mjs
+  # On code pushes and PRs only the candidate tests run. Pages verifies the exact
+  # deployed revision after its deployment has finished. Scheduled/manual runs
+  # still check the public URLs and byte parity independently.
+  conformance:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get the challenge's conformance check
+        run: |
+          git init -q aw && cd aw
+          git remote add origin https://github.com/cognizant-ai-labs/agentic-web
+          git fetch -q --depth 1 origin "$AGENTIC_WEB_COMMIT" && git checkout -q FETCH_HEAD
+      - name: Check the published sites
+        run: |
+          node aw/conformance/check_site.mjs "$SITE" --scripted-only
+          node aw/conformance/check_site.mjs "${SITE}desk/" --scripted-only
+      - name: The published files match this repository
+        run: |
+          while read -r sum file; do
+            got=$(curl -fsS "$SITE$file" | sha256sum | cut -d' ' -f1)
+            [ "$got" = "$sum" ] || { echo "differs: $file"; exit 1; }
+          done < site/SHA256SUMS
