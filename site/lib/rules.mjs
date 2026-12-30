@@ -125,8 +125,11 @@ export function checkContent(d) {
   }
   const foreign = [...new Set(all.filter((t) => t.platform !== main).map((t) => t.raw))];
   if (foreign.length) add("mixed-tags", "block", `${foreign.slice(0, 3).join(", ")} ${foreign.length > 1 ? "are" : "is"} not ${PLATFORMS[main].label} syntax, so readers will see the code itself.`, `Rewrite with ${PLATFORMS[main].label} tags. This usually comes from a copied template.`, { find: foreign[0] });
-  const broken = d.content.match(/\{\{[^{}\n]{0,50}(?:\}(?!\})|(?=[\n<]))|(?<!\{)\{[a-z_. ]*name[a-z_. ]*\}(?!\})|\*\|[A-Z_]{2,20}\*(?!\|)|%%[A-Za-z_]{2,30}%(?!%)/);
-  if (broken) add("broken-tag", "block", `${broken[0].trim()} is not closed, so it will be sent as text.`, "Close the tag the way it opens.", { find: broken[0].trim() });
+  // Check each field independently, including an unfinished tag at the end.
+  const incomplete = /\{\{[^{}\n]{0,50}(?:\}(?!\})|(?=[\n<]|$))|(?<!\{)\{[a-z_. ]*name[a-z_. ]*\}(?!\})|\*\|[A-Z_]{2,20}\*(?!\|)|%%[A-Za-z_]{2,30}%(?!%)/;
+  const subjectFault = subject.match(incomplete);
+  const broken = subjectFault || d.content.match(incomplete);
+  if (broken) add("broken-tag", "block", `The merge tag “${broken[0].trim()}” in the ${subjectFault ? "subject" : "body"} looks incomplete. Readers may see raw code.`, "Check the closing characters against your email platform’s syntax.", { find: broken[0].trim() });
   const shown = renderFor(d.subject, {}) + "\n" + text;
   for (const [re, reason] of LEFTOVER) { const m = re.exec(shown); if (m) { add("leftover", "block", `“${m[0].trim()}”. ${reason}`, "Replace it with a merge tag or real copy.", { find: m[0].trim() }); break; } }
 
