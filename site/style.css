@@ -89,3 +89,7 @@ dialog p{margin:12px 0}dialog .acts{margin-top:18px}
 h1.small{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.05;white-space:normal}
 @media(max-width:960px){.send{grid-template-columns:120px minmax(0,1fr)}.send .answer,.send .do{grid-column:2}}
 @media(max-width:560px){.send{grid-template-columns:1fr}.send .answer,.send .do{grid-column:1}}
+
+.jump-check{display:none}
+@media(max-width:960px){.jump-check{display:inline-flex;align-items:center;min-height:44px;font-weight:600}}
+#readers-h{scroll-margin-top:16px}
