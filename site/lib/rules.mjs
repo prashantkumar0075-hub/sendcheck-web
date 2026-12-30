@@ -15,6 +15,66 @@ export const PLATFORMS = {
 };
 
 const clean = (s) => s.replace(/<[^>]*>/g, "").trim();
+const nonRendered = (s) => s.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style|head|template)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+
+// The offline checker cannot execute arbitrary email CSS, but it can avoid
+// treating explicitly hidden markup or its descendants as visible opt-outs.
+function footerMarkup(content) {
+  const html = nonRendered(content);
+  const hiddenRules = [...content.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)]
+    .flatMap((m) => [...m[1].matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+      .filter((r) => /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\s|;|$))/i.test(r[2]))
+      .flatMap((r) => r[1].split(",").map((x) => x.trim())))
+    .filter((x) => /^(?:[a-z][\w-]*)?[.#][\w-]+$/i.test(x));
+  const voids = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+  const stack = [], positions = new Map();
+  let hiddenDepth = 0;
+  const hidden = () => hiddenDepth > 0;
+  const tokens = /<\/?([a-z][\w:-]*)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^"'<>])*>/gi;
+  let out = "", at = 0;
+  for (const m of html.matchAll(tokens)) {
+    if (!hidden()) out += html.slice(at, m.index);
+    at = m.index + m[0].length;
+    const name = m[1].toLowerCase();
+    if (m[0][1] === "/") {
+      const wasHidden = hidden();
+      const i = positions.get(name)?.at(-1);
+      if (i !== undefined) {
+        while (stack.length > i) {
+          const popped = stack.pop();
+          if (popped.hidden) hiddenDepth--;
+          const list = positions.get(popped.name);
+          list.pop();
+          if (!list.length) positions.delete(popped.name);
+        }
+      }
+      if (!wasHidden && !hidden()) out += m[0];
+      continue;
+    }
+    const attrs = Object.create(null);
+    for (const a of m[0].slice(m[1].length + 1, -1).matchAll(/([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/g)) {
+      const key = a[1].toLowerCase();
+      if (!(key in attrs)) attrs[key] = a[2] ?? a[3] ?? a[4] ?? "";
+    }
+    const cssHidden = hiddenRules.some((r) => {
+      const mm = /^(?:([a-z][\w-]*))?([.#])([\w-]+)$/i.exec(r);
+      return (!mm[1] || mm[1].toLowerCase() === name) &&
+        (mm[2] === "#" ? attrs.id === mm[3] : (attrs.class || "").split(/\s+/).includes(mm[3]));
+    });
+    const ownHidden = Object.hasOwn(attrs, "hidden") || /^true$/i.test(attrs["aria-hidden"] || "") ||
+      /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\s|;|$)|font-size\s*:\s*0(?:px|em|rem|pt)?(?:\s|;|$))(?:\s*!important)?/i.test(attrs.style || "") || cssHidden;
+    if (!hidden() && !ownHidden) out += m[0];
+    if (!voids.has(name) && !/\/>$/.test(m[0])) {
+      if (!positions.has(name)) positions.set(name, []);
+      positions.get(name).push(stack.length);
+      stack.push({ name, hidden: ownHidden });
+      if (ownHidden) hiddenDepth++;
+    }
+  }
+  if (!hidden()) out += html.slice(at);
+  return out;
+}
+
 
 /** Find every merge tag, say which platform it belongs to and what a blank contact gets. */
 export function findTokens(text) {
@@ -80,7 +140,7 @@ export function renderFor(text, contact = {}) {
 export function visibleText(content) {
   if (!isHtml(content)) return content.trim();
   return content
-    .replace(/<!--[\s\S]*?-->|<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<!--[\s\S]*?(?:-->|$)|<(style|script|head|template)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
     .replace(/%%\[[\s\S]*?\]%%/g, "")
     .replace(/<br\s*\/?>|<\/(p|div|h\d|li|tr|table)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
@@ -97,7 +157,7 @@ export function findLinks(content) {
     // Scan each opening anchor independently; quoted attributes may contain ">".
     // Unquoted hrefs are valid browser markup, and a missing closing anchor must
     // not silently hide the destination. Ignore comments and non-rendered blocks.
-    const source = content.replace(/<!--[\s\S]*?-->|<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+    const source = nonRendered(content);
     const anchors = [...source.matchAll(/<a(?=\s|>)(?:"[^"]*"|'[^']*'|[^"'<>])*?>/gi)];
     for (let i = 0; i < anchors.length; i++) {
       const m = anchors[i], attrs = m[0].slice(2, -1);
@@ -120,7 +180,13 @@ export function findLinks(content) {
 }
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign"];
-const isTag = (u) => /^(\{\{|%%|\*\|)/.test(u);
+const isTag = (u) => /^(\{\{|\{%|%%|\*\|)/.test(u);
+const dynamicLink = (u) => /\{\{|\{%|%%|\*\|/i.test(u);
+const knownOptOutTag = (value) => {
+  const normalized = value.replace(/\s+/g, "").toLowerCase();
+  return Object.values(PLATFORMS).some((p) => normalized === p.unsub.replace(/\s+/g, "").toLowerCase()) ||
+    /^(?:\{\{unsubscribe_link_all\}\}|\{%unsubscribe%\})$/.test(normalized);
+};
 const LEFTOVER = [
   [/\b(dear|hi|hello|hey)\s+(\[?\(?\s*(first\s?name|firstname|fname|name)\s*\)?\]?|x{2,})(?=[\s,!.:]|$)/i, "The greeting still has the template's own placeholder."],
   [/lorem ipsum/i, "Lorem ipsum filler text is still in the copy."],
@@ -136,7 +202,7 @@ export function checkContent(d) {
   else if (length > 60) add("subject-length", "review", `The subject is ${length} characters. Many phones cut it near 40 to 60.`, "Move the point to the front or shorten it.");
   if (!text) { add("body-empty", "block", "The email has no body.", "Paste the copy or the HTML."); return rows; }
 
-  const all = findTokens(d.subject + "\n" + d.content), main = detectPlatform(all);
+  const all = findTokens(d.subject + "\n" + nonRendered(d.content)), main = detectPlatform(all);
   for (const t of all.filter((t, i) => t.isName && t.platform === main && (t.fallback === null || !t.fallback.trim()) && all.findIndex((x) => x.raw === t.raw) === i)) {
     const inSubject = d.subject.includes(t.raw);
     add(`fallback:${t.raw}`, "review", `${t.raw} has no default${inSubject ? ", and it is in the subject line" : ""}. A contact with a blank field sees a gap.`, `Use ${PLATFORMS[main].label}'s own default syntax.`, { auto: "fallback", token: t.raw, find: t.raw, change: PLATFORMS[main].add(t) });
@@ -146,21 +212,26 @@ export function checkContent(d) {
   // Check each field independently, including an unfinished tag at the end.
   const incomplete = /\{\{[^{}\n]{0,50}(?:\}(?!\})|(?=[\n<]|$))|(?<!\{)\{[a-z_. ]*name[a-z_. ]*\}(?!\})|\*\|[A-Z_]{2,20}\*(?!\|)|%%[A-Za-z_]{2,30}%(?!%)/;
   const subjectFault = subject.match(incomplete);
-  const broken = subjectFault || d.content.match(incomplete);
+  const broken = subjectFault || nonRendered(d.content).match(incomplete);
   if (broken) add("broken-tag", "block", `The merge tag “${broken[0].trim()}” in the ${subjectFault ? "subject" : "body"} looks incomplete. Readers may see raw code.`, "Check the closing characters against your email platform’s syntax.", { find: broken[0].trim() });
   const shown = renderFor(d.subject, {}) + "\n" + text;
   for (const [re, reason] of LEFTOVER) { const m = re.exec(shown); if (m) { add("leftover", "block", `“${m[0].trim()}”. ${reason}`, "Replace it with a merge tag or real copy.", { find: m[0].trim() }); break; } }
 
-  const links = findLinks(d.content);
+  const html = isHtml(d.content);
+  const visibleMarkup = footerMarkup(d.content);
+  const links = findLinks(html ? visibleMarkup : d.content);
   const footerURL = (value) => {
     try {
       const u = new URL(value);
+      if (!["http:", "https:"].includes(u.protocol)) return false;
       return /unsubscribe|preferences|opt[-_]?out/i.test(u.pathname) ||
         [...u.searchParams].some(([k,v]) => /^(unsubscribe|preferences|opt[-_]?out)$/i.test(k) || (/^(action|mode)$/i.test(k) && /^(unsubscribe|preferences|opt[-_]?out)$/i.test(v)));
     } catch { return false; }
   };
-  const unsub = findTokens(d.content).some((t) => /unsub|preference_?center|subscription_center/i.test(t.field)) || /\{%\s*unsubscribe/i.test(d.content) || links.some((l) => footerURL(l.url));
-  const labelled = links.some((l) => /unsubscribe|preferences|opt[-_]?out/i.test(l.label));
+  const visibleFooterToken = findTokens(html ? visibleText(visibleMarkup) : nonRendered(d.content)).some((t) => knownOptOutTag(t.raw)) ||
+    /\{%\s*unsubscribe\s*%\}/i.test(html ? visibleText(visibleMarkup) : nonRendered(d.content));
+  const unsub = links.some((l) => knownOptOutTag(l.url) || footerURL(l.url)) || (!html && visibleFooterToken);
+  const labelled = visibleFooterToken || links.some((l) => /unsubscribe|preferences|opt[-_]?out/i.test(l.label));
   if (!unsub && labelled) add("footer-destination", "review", "An unsubscribe label is present but its destination cannot be identified as a preference or opt-out link.", "Confirm the destination is the actual unsubscribe page before sending.");
   else if (!unsub) add("footer", "block", "There is no unsubscribe link or tag.", `Add ${PLATFORMS[main || "liquid"].label}'s unsubscribe tag, or confirm your footer adds it.`, { auto: "footer", change: PLATFORMS[main || "liquid"].unsub });
 
@@ -177,7 +248,14 @@ export function checkLinks(d) {
   if (links.length > 200) add("link-limit", "block", `This draft has ${links.length} links; only the first 200 can be checked here.`, "Split or simplify the draft and recheck every link before sending.");
   links.slice(0, 200).forEach((l) => {
     const name = `“${l.label}”`;
-    if (isTag(l.url) || /^(mailto|tel|sms):/i.test(l.url)) return;
+    if (knownOptOutTag(l.url)) return;
+    if (isTag(l.url) || dynamicLink(l.url)) {
+      // Unknown or compound merge expressions cannot be certified offline.
+      // A reviewer must render with sample contacts and verify the final URL.
+      add(`dynamic:${l.label}`, "review", `${name} uses an unresolved merge expression in its address.`, "Render with sample contacts and verify the final destination and tracking before sending.", { find: l.label });
+      return;
+    }
+    if (/^(mailto|tel|sms):/i.test(l.url)) return;
     if (!l.url || l.url === "#" || /^javascript:/i.test(l.url)) { add(`dead:${l.label}`, "block", `${name} goes nowhere.`, "Add the landing page address.", { find: l.label }); return; }
     let u; try { u = new URL(l.url); } catch { add(`url:${l.url}`, "block", `${name} is not a full address: ${l.url.slice(0, 60)}`, "Start it with https://", { find: l.label }); return; }
     if (u.username || u.password) { add(`login:${l.url}`, "block", `${name} carries a login in the address.`, "Remove the user name and password from the link.", { find: l.label }); return; }
