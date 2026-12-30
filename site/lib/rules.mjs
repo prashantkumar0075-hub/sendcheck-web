@@ -94,7 +94,25 @@ export const isHtml = (s) => /<(a|p|div|table|br|html|body|td|span|img|h\d)\b/i.
 export function findLinks(content) {
   const out = [];
   if (isHtml(content)) {
-    for (const m of content.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)) out.push({ url: (m[1] ?? m[2]).trim().replace(/&amp;/g, "&"), raw: m[1] ?? m[2], label: clean(m[3]).slice(0, 60) || "image link" });
+    // Scan each opening anchor independently; quoted attributes may contain ">".
+    // Unquoted hrefs are valid browser markup, and a missing closing anchor must
+    // not silently hide the destination. Ignore comments and non-rendered blocks.
+    const source = content.replace(/<!--[\s\S]*?-->|<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+    const anchors = [...source.matchAll(/<a(?=\s|>)(?:"[^"]*"|'[^']*'|[^"'<>])*?>/gi)];
+    for (let i = 0; i < anchors.length; i++) {
+      const m = anchors[i], attrs = m[0].slice(2, -1);
+      let href;
+      for (const a of attrs.matchAll(/([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/g)) {
+        if (a[1].toLowerCase() === "href") { href = a[2] ?? a[3] ?? a[4] ?? ""; break; }
+      }
+      if (href === undefined) continue;
+      const stop = anchors[i + 1]?.index ?? source.length, body = source.slice(m.index + m[0].length, stop).split(/<\/a\s*>/i)[0];
+      const url = href.trim().replace(/&(?:amp|#0*38|#x0*26);/gi, "&").replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (_, n) => {
+        const cp = n[0].toLowerCase() === "x" ? parseInt(n.slice(1), 16) : Number(n);
+        return Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : "\uFFFD";
+      });
+      out.push({ url, raw: href, label: clean(body).slice(0, 60) || "image link" });
+    }
   } else {
     for (const m of content.matchAll(/\bhttps?:\/\/[^\s<>"')\]]+/gi)) out.push({ url: m[0].replace(/[.,;]+$/, ""), raw: m[0].replace(/[.,;]+$/, ""), label: m[0].replace(/^https?:\/\//, "").split(/[/?]/)[0] });
   }
@@ -119,7 +137,7 @@ export function checkContent(d) {
   if (!text) { add("body-empty", "block", "The email has no body.", "Paste the copy or the HTML."); return rows; }
 
   const all = findTokens(d.subject + "\n" + d.content), main = detectPlatform(all);
-  for (const t of all.filter((t, i) => t.isName && t.platform === main && t.fallback === null && all.findIndex((x) => x.raw === t.raw) === i)) {
+  for (const t of all.filter((t, i) => t.isName && t.platform === main && (t.fallback === null || !t.fallback.trim()) && all.findIndex((x) => x.raw === t.raw) === i)) {
     const inSubject = d.subject.includes(t.raw);
     add(`fallback:${t.raw}`, "review", `${t.raw} has no default${inSubject ? ", and it is in the subject line" : ""}. A contact with a blank field sees a gap.`, `Use ${PLATFORMS[main].label}'s own default syntax.`, { auto: "fallback", token: t.raw, find: t.raw, change: PLATFORMS[main].add(t) });
   }
@@ -133,8 +151,18 @@ export function checkContent(d) {
   const shown = renderFor(d.subject, {}) + "\n" + text;
   for (const [re, reason] of LEFTOVER) { const m = re.exec(shown); if (m) { add("leftover", "block", `“${m[0].trim()}”. ${reason}`, "Replace it with a merge tag or real copy.", { find: m[0].trim() }); break; } }
 
-  const unsub = all.some((t) => /unsub|preference_?center|subscription_center/i.test(t.field)) || /\{%\s*unsubscribe/i.test(d.content) || findLinks(d.content).some((l) => /unsubscribe|preferences/i.test(l.label + l.url));
-  if (!unsub) add("footer", "block", "There is no unsubscribe link or tag.", `Add ${PLATFORMS[main || "liquid"].label}'s unsubscribe tag, or confirm your footer adds it.`, { auto: "footer", change: PLATFORMS[main || "liquid"].unsub });
+  const links = findLinks(d.content);
+  const footerURL = (value) => {
+    try {
+      const u = new URL(value);
+      return /unsubscribe|preferences|opt[-_]?out/i.test(u.pathname) ||
+        [...u.searchParams].some(([k,v]) => /^(unsubscribe|preferences|opt[-_]?out)$/i.test(k) || (/^(action|mode)$/i.test(k) && /^(unsubscribe|preferences|opt[-_]?out)$/i.test(v)));
+    } catch { return false; }
+  };
+  const unsub = findTokens(d.content).some((t) => /unsub|preference_?center|subscription_center/i.test(t.field)) || /\{%\s*unsubscribe/i.test(d.content) || links.some((l) => footerURL(l.url));
+  const labelled = links.some((l) => /unsubscribe|preferences|opt[-_]?out/i.test(l.label));
+  if (!unsub && labelled) add("footer-destination", "review", "An unsubscribe label is present but its destination cannot be identified as a preference or opt-out link.", "Confirm the destination is the actual unsubscribe page before sending.");
+  else if (!unsub) add("footer", "block", "There is no unsubscribe link or tag.", `Add ${PLATFORMS[main || "liquid"].label}'s unsubscribe tag, or confirm your footer adds it.`, { auto: "footer", change: PLATFORMS[main || "liquid"].unsub });
 
   const bare = [...d.content.matchAll(/<img\b[^>]*>/gi)].filter((m) => !/\balt\s*=\s*("[^"]+"|'[^']+'|""|'')/i.test(m[0])).length;
   if (bare) add("alt", "review", `${bare} image${bare > 1 ? "s have" : " has"} no alt text. With images off, that part is blank.`, "Describe the image, or use alt=\"\" if it is decoration.");
@@ -146,14 +174,16 @@ export function checkLinks(d) {
   const links = findLinks(d.content);
   if (!links.length) { if (visibleText(d.content)) add("no-links", "review", "There are no links to check.", "Add the call to action, or confirm this email has none."); return rows; }
   const parsed = [];
-  links.slice(0, 40).forEach((l) => {
+  if (links.length > 200) add("link-limit", "block", `This draft has ${links.length} links; only the first 200 can be checked here.`, "Split or simplify the draft and recheck every link before sending.");
+  links.slice(0, 200).forEach((l) => {
     const name = `“${l.label}”`;
     if (isTag(l.url) || /^(mailto|tel|sms):/i.test(l.url)) return;
     if (!l.url || l.url === "#" || /^javascript:/i.test(l.url)) { add(`dead:${l.label}`, "block", `${name} goes nowhere.`, "Add the landing page address.", { find: l.label }); return; }
     let u; try { u = new URL(l.url); } catch { add(`url:${l.url}`, "block", `${name} is not a full address: ${l.url.slice(0, 60)}`, "Start it with https://", { find: l.label }); return; }
     if (u.username || u.password) { add(`login:${l.url}`, "block", `${name} carries a login in the address.`, "Remove the user name and password from the link.", { find: l.label }); return; }
     if (/^(www\.)?(example\.(com|org|net)|yoursite\.com|domain\.com)$|(^|\.)(staging|dev|test|localhost)\b/i.test(u.hostname)) add(`staging:${l.url}`, "block", `${name} still points to ${u.hostname}.`, "Swap in the live page.", { find: l.label });
-    if (u.protocol !== "https:") add(`http:${l.url}`, "block", `${name} uses http. Browsers warn readers before opening it.`, "Use https.", { auto: "https", url: l.raw, find: l.label, change: l.raw.replace(/^http:/i, "https:") });
+    if (u.protocol !== "https:" && u.protocol !== "http:") { add(`scheme:${l.url}`, "block", `${name} uses a non-web or unsafe address scheme.`, "Replace it with the intended secure web address.", { find: l.label }); return; }
+    if (u.protocol === "http:") add(`http:${l.url}`, "block", `${name} uses http. Browsers warn readers before opening it.`, "Use https.", { ...( /^http:/i.test(l.raw) ? { auto: "https", url: l.raw, change: l.raw.replace(/^http:/i, "https:") } : {}), find: l.label });
     parsed.push({ l, u, name });
   });
   const tracked = parsed.filter(({ u, l }) => !/unsubscribe|preferences|privacy/i.test(l.label + u.pathname));
@@ -163,7 +193,7 @@ export function checkLinks(d) {
   for (const { l, u, name } of tracked) {
     const missing = UTM.filter((k) => !u.searchParams.get(k)?.trim());
     if (missing.length) {
-      const can = missing.every((k) => common[k]);
+      const can = missing.every((k) => common[k]) && (!isHtml(d.content) || d.content.includes(`"${l.raw}"`) || d.content.includes(`'${l.raw}'`));
       add(`utm:${l.url}`, "review", `${name} is missing ${missing.join(", ")}. Clicks will not count toward this campaign.`, can ? "Copy the values the other links use." : "Set your approved tracking values.", { find: l.label, ...(can ? { auto: "utm", url: l.raw, values: Object.fromEntries(missing.map((k) => [k, common[k]])), change: missing.map((k) => `${k}=${common[k]}`).join("&") } : {}) });
     }
     if (UTM.some((k) => u.searchParams.getAll(k).length > 1)) add(`utm-twice:${l.url}`, "review", `${name} sets the same tracking key twice.`, "Keep one value per key.", { find: l.label });
