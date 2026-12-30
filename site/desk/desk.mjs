@@ -28,15 +28,44 @@ export class Desk {
 
   static draft(id) { const s = Desk.find(id); return s ? { ok: true, name: s.name, ...s.draft } : { ok: false, reason: "There is no send with that id." }; }
 
+  /** Edits are human-owned. A changed draft can never inherit a previous verdict or lock. */
+  static revise(id, draft) {
+    const s = Desk.find(id);
+    if (!s) return { ok: false, reason: "There is no send with that id." };
+    if (s.busy) return { ok: false, reason: "Wait for the current check to finish." };
+    if (!draft || typeof draft.subject !== "string" || typeof draft.content !== "string" || draft.subject.length > 300 || draft.content.length > 60000) return { ok: false, reason: "Use a subject up to 300 characters and a message up to 60,000 characters." };
+    if (s.draft.subject === draft.subject && s.draft.content === draft.content) return { ok: true, changed: false };
+    s.draft = { subject: draft.subject, content: draft.content };
+    s.revision = (s.revision || 1) + 1;
+    s.answer = null; s.error = ""; s.locked = false;
+    Desk.show();
+    return { ok: true, changed: true, revision: s.revision };
+  }
+
+  static edit(s) {
+    const dialog = el("dialog", undefined, "edit-draft"), title = el("h2", `Edit ${s.name}`), intro = el("p", "Save your revised draft here, then ask Dear FirstName again. Editing clears any old pass or lock. Nothing is sent or saved outside this demo tab."), sl = el("label", "Subject"), body = el("label", "Email (HTML or plain text)"), subject = el("input"), content = el("textarea"), msg = el("p"), acts = el("div", undefined, "acts"), save = el("button", "Save revised draft"), cancel = el("button", "Cancel", "plain");
+    title.id = "edit-title"; dialog.setAttribute("aria-labelledby", title.id);
+    subject.value = s.draft.subject; subject.maxLength = 300;
+    content.value = s.draft.content; content.maxLength = 60000; content.rows = 9;
+    sl.append(subject); body.append(content); msg.setAttribute("role", "status");
+    save.type = cancel.type = "button";
+    save.addEventListener("click", () => { const result = Desk.revise(s.id, { subject: subject.value, content: content.value }); if (result.ok) dialog.close("saved"); else msg.textContent = result.reason; });
+    cancel.addEventListener("click", () => dialog.close("cancel"));
+    acts.append(save, cancel); dialog.append(title, intro, sl, body, msg, acts);
+    dialog.addEventListener("close", () => { dialog.remove(); document.getElementById(`edit-${s.id}`)?.focus(); });
+    document.body.append(dialog); dialog.showModal(); subject.focus();
+  }
+
   /** Load the partner's published network, then run the check it shares, on its own page. */
   static async check(id) {
     const s = Desk.find(id);
     if (!s) return { ok: false, reason: "There is no send with that id." };
     if (s.busy) return { ok: false, reason: "A check is already running." };
     if (!Desk.engine) return { ok: false, reason: "The agent files did not load. Reload the page." };
-    if (!Desk.allowed && !(await Desk.consent(s))) return { ok: false, reason: "The visitor chose not to contact Dear FirstName." };
-    s.busy = true; s.error = ""; s.answer = null; s.locked = false; Desk.show();
+    s.busy = true; Desk.show();
     try {
+      if (!Desk.allowed && !(await Desk.consent(s))) return { ok: false, reason: "The visitor chose not to contact Dear FirstName." };
+      s.error = ""; s.answer = null; s.locked = false; Desk.show();
       const e = Desk.engine;
       const session = await e.resolveRemote(PARTNER.network, [], null, e.top.manifest, e.top.base);
       const action = e.actions.catalog({ base: session.base, network: session.network.name }).find((a) => a.name === "check_email_draft");
@@ -86,18 +115,18 @@ export class Desk {
     document.querySelector("#board").replaceChildren(...sends.map((s) => {
       const row = el("article", undefined, "send"), when = el("time", s.day), what = el("div"), answer = el("div", undefined, "answer"), act = el("div", undefined, "do");
       when.append(el("small", `${s.time}, ${s.list.toLocaleString("en-US")} contacts`));
-      what.append(el("h3", s.name), el("p", s.draft.subject), el("p", s.owner));
+      what.append(el("h3", s.name), el("p", s.draft.subject), el("p", `${s.owner} · draft v${s.revision || 1}`));
       answer.setAttribute("aria-live", "polite");
       if (s.busy) answer.append(el("p", "Dear FirstName is reading it…"));
       else if (s.error) answer.append(el("p", `No answer: ${s.error}`));
       else if (s.answer) {
         const st = el("span", { HOLD: "Hold", REVIEW: "Needs a look", "CHECKS PASSED": "Checks passed" }[s.answer.decision], "stamp"); st.dataset.v = s.answer.decision;
         answer.append(st, ...(s.answer.issues.length ? s.answer.issues.map((x) => el("p", x.reason)) : [el("p", "Both readers get a complete email.")]));
-      } else answer.append(el("p", "Not checked yet."));
+      } else answer.append(el("p", s.revision > 1 ? "Revised draft. Check again before locking." : "Not checked yet."));
       const ask = el("button", s.answer ? "Ask again" : "Ask Dear FirstName", s.answer ? "plain" : ""); ask.type = "button"; ask.disabled = !!s.busy; ask.addEventListener("click", () => Desk.check(s.id));
-      act.append(ask);
+      const edit = el("button", "Edit draft", "plain"); edit.type = "button"; edit.id = `edit-${s.id}`; edit.disabled = !!s.busy; edit.setAttribute("aria-label", `Edit draft: ${s.name}`); edit.addEventListener("click", () => Desk.edit(s));
+      act.append(ask, edit);
       if (s.answer) {
-        if (s.answer.issues.length) { const fix = el("a", "Fix it there", "button"); fix.href = `${PARTNER.page}#draft=${encodeURIComponent(JSON.stringify(s.draft))}`; act.append(fix); }
         const lock = el("button", s.locked ? "Locked. Unlock" : "Lock the send"); lock.type = "button"; lock.disabled = !s.locked && (s.busy || !!s.error || s.answer.decision !== "CHECKS PASSED" || !!s.answer.issues.length); lock.addEventListener("click", () => Desk.lock(s.id)); act.append(lock);
       }
       row.append(when, what, answer, act);
