@@ -84,3 +84,11 @@ CI runs the tests and the challenge's conformance check on both sites.
 This project started as SendCheck Web, which is why the repository has that name. It was built with AI assistance. All companies, people and campaigns in the examples are made up.
 
 Apache License 2.0. See `LICENSE` and `NOTICE`. The fonts are under the SIL Open Font License, in `site/fonts/`.
+
+### Independent publication inspection (optional)
+
+The Send Desk can elect a stricter mode before locking a draft. It asks Agent Customs to inspect only the fixed public Dear FirstName network URL, using the published read-only bridge, without contact data, subjects, message text, credentials or a model key. A new inspection clears prior draft verdicts and locks. Only an unexpired, fully cleared publication report permits fresh draft checks; the same current draft pass is still mandatory. A held, malformed, expired or unavailable inspection blocks checks and locking. The visitor must click to request it, and it never calls the inspector in the background.
+
+Agent-facing actions refuse common literal identifiers and secrets before returning results, and instruct the visitor to use synthetic or redacted templates with placeholders only. Detection is not anonymization; the offline editor remains available without sending the draft to a model.
+
+Test the independent transport with the local synthetic fixture: `node test/browser-peer-audit.cjs` (Playwright Chromium). This is explicitly a fixture, not an external audit. A separate opt-in one-off test `node test/browser-peer-live.cjs` exercises the real public read-only bridge and reports its actual answer; do not run it periodically or interpret its verdict as an official contest score.
