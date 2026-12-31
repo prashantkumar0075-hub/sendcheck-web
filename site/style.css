@@ -95,3 +95,7 @@ h1.small{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.05;white-space:normal}
 #readers-h{scroll-margin-top:16px}
 
 .edit-draft{max-width:min(680px,calc(100vw - 32px));width:680px;max-height:calc(100dvh - 32px);overflow:auto}.edit-draft label{display:block;font-weight:600;margin-top:12px}.edit-draft label input,.edit-draft label textarea{display:block;margin-top:6px}.edit-draft textarea{min-height:150px}.edit-draft [role=status]{color:var(--red);margin:6px 0}
+
+.audit-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:16px;background:#f1f6fa;border:1px solid #c4d2df;border-left:5px solid var(--ink);border-radius:4px;padding:20px;margin:24px 0}
+.audit-card h2{font-size:1.35rem;margin-bottom:8px}.audit-card p{margin:8px 0;overflow-wrap:anywhere}.audit-card [role=status]{font-weight:600;color:var(--ink)}.audit-card button{white-space:normal;min-height:44px}
+@media(max-width:560px){.audit-card{grid-template-columns:1fr}.audit-card button{width:100%}}
