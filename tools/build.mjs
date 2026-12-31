@@ -16,7 +16,7 @@ const desk = structuredClone(top);
 desk.brand = "Harborline Send Desk";
 desk.networks = [{ name: "send_desk", front_man: "send_planner", hocon: "./send_desk.network.json", description: "Plans this week's email sends and asks Dear FirstName to check each one before it is locked.", tags: ["marketing-ops", "calendar"], sample_queries: ["Which of this week's sends are safe to lock?", "Ask Dear FirstName about the price change notice.", "Lock everything that passed.", "Move Thursday's send to Friday."] }];
 desk.allowed_peers = [new URL(base).origin];
-desk.peer_policy.note = "Calls only Dear FirstName, after the visitor agrees.";
+desk.peer_policy.note = "Planner calls only Dear FirstName after visitor consent. Separate optional human-triggered read-only publication inspection sends only its public network URL to Agent Customs.";
 Object.assign(desk.agent_mcp, { network: "send_desk", front_man: "send_planner" });
 desk.linking.exports = [{ network: "send_desk", front_man: "send_planner", aliases: ["send_desk", "send_planner"], url: "send_desk" }];
 desk.actions = { version: 1, module: "./site-actions.js", bridge: "./bridge/action-bridge.html", agentTools: ["list_sends", "check_send", "lock_send"] };

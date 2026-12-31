@@ -29,7 +29,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only Dear FirstName, after the visitor agrees."
+    "note": "Planner calls only Dear FirstName after visitor consent. Separate optional human-triggered read-only publication inspection sends only its public network URL to Agent Customs."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
