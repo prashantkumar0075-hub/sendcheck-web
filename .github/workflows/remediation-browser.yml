@@ -2,7 +2,7 @@ name: Remediation browser QA
 on:
   pull_request:
     branches: [main]
-    paths: ['site/desk/**', 'site/style.css', 'test/browser-remediation.cjs', '.github/workflows/remediation-browser.yml']
+    paths: ['site/desk/**', 'site/style.css', 'test/browser-remediation.cjs', 'test/browser-peer-audit.cjs', '.github/workflows/remediation-browser.yml']
 permissions:
   contents: read
 jobs:
@@ -17,3 +17,7 @@ jobs:
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
       - run: npx playwright install chromium
       - run: node test/browser-remediation.cjs
+      - run: node test/browser-peer-audit.cjs
+      # One actual interoperability check on initial PR creation only. No repeated peer calls.
+      - if: github.event.action == 'opened'
+        run: node test/browser-peer-live.cjs
